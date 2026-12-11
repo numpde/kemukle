@@ -11,14 +11,14 @@ export function atomTokens(smiles) {
       const text = smiles.slice(offset, end);
       const match = /^\[\d*([A-Z][a-z]?|se|as|[bcnops]|\*)/.exec(text);
       if (!match) throw new Error("Unrecognized bracket atom");
-      tokens.push({ start: offset, end, text, element: normalizeElement(match[1]), bracket: true });
+      tokens.push({ start: offset, end, text, element: normalizeElement(match[1]) });
       offset = end;
       continue;
     }
     atomPattern.lastIndex = offset;
     const match = atomPattern.exec(smiles);
     if (match) {
-      tokens.push({ start: offset, end: offset + match[0].length, text: match[0], element: normalizeElement(match[0]), bracket: false });
+      tokens.push({ start: offset, end: offset + match[0].length, text: match[0], element: normalizeElement(match[0]) });
       offset += match[0].length;
     } else {
       if (!/[-=#$:\/\\().%0-9]/.test(smiles[offset])) {
@@ -52,7 +52,7 @@ export function mappedSmiles(smiles, tokens, Molecule) {
     const element = reference.getAtomicNo(index) === 1 ? "H" : reference.getAtomLabel(index);
     if (element !== token.element) throw mappingError("Source atom order changed during parsing");
     mapped += smiles.slice(offset, token.start);
-    if (token.bracket) {
+    if (token.text.startsWith("[")) {
       mapped += token.text.replace(/:\d+(?=\]$)/, "").slice(0, -1) + ":" + (index + 1) + "]";
     } else {
       const count = reference.getImplicitHydrogens(index);
@@ -94,7 +94,7 @@ export function twoDimensionalAtoms(drawer, tokens) {
 }
 
 export function sourceSelection(token, hydrogen) {
-  if (hydrogen && token.bracket) {
+  if (hydrogen) {
     const match = /^\[\d*(?:[A-Z][a-z]?|se|as|[bcnops]|\*)(?:@(?:TH|AL|SP|TB|OH)\d{1,2}|@@?)?(H\d*)/.exec(token.text);
     if (match) return { start: token.start + match[0].length - match[1].length, end: token.start + match[0].length, implicit: false };
   }
