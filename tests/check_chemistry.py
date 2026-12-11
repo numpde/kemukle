@@ -135,7 +135,6 @@ def verify(item):
             require(atom.GetAtomicNum() == 1, "A generated H maps to another element")
             atom.SetAtomMapNum(0)
         else:
-            require(index not in mapped, "Duplicate source atom")
             atom.SetAtomMapNum(index + 1)
             mapped[index] = atom
     require(set(mapped) == set(range(expected.GetNumAtoms())), "Source atom missing from model")

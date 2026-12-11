@@ -41,6 +41,15 @@ class ChemistryOracle(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify(output)
 
+    def test_a_literal_source_token_cannot_be_claimed_twice(self):
+        output = worker_output("[H]OC")
+        verify(output)
+        hydrogen = next(source for source in output["atomSources"] if source["hydrogen"])
+        hydrogen["hydrogen"] = False
+        hydrogen["token"] = 0
+        with self.assertRaises(AssertionError):
+            verify(output)
+
     def test_atom_identity_changes_are_rejected(self):
         changes = [
             ("CCO", 2, "SetAtomicNum", 16),
