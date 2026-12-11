@@ -11,21 +11,13 @@
   <meta property="og:title" content="SMILES Viewer – 2D &amp; 3D Molecular Structures" />
   <meta property="og:description" content="Visualize SMILES strings as 2D molecular structures or interactive 3D conformers. Click atoms to locate them in your SMILES and share structures with a link." />
   <meta property="og:url" content="https://numpde.github.io/kemukle/show.html" />
-  <meta property="og:image" content="https://numpde.github.io/kemukle/assets/smiles-viewer-preview.png" />
-  <meta property="og:image:type" content="image/png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Ethanol rendered from CCO as a 2D molecular drawing and a 3D conformer in the SMILES Viewer." />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://numpde.github.io/kemukle/assets/smiles-viewer-preview.png" />
-  <meta name="twitter:image:alt" content="Ethanol rendered from CCO as a 2D molecular drawing and a 3D conformer in the SMILES Viewer." />
+  <meta name="twitter:card" content="summary" />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "Kemukle SMILES Viewer",
       "url": "https://numpde.github.io/kemukle/show.html",
-      "image": "https://numpde.github.io/kemukle/assets/smiles-viewer-preview.png",
       "description": "Visualize SMILES strings as 2D molecular structures or interactive 3D conformers. Click atoms to locate them in your SMILES and share structures with a link.",
       "applicationCategory": "ScienceApplication",
       "operatingSystem": "Any",
@@ -50,7 +42,6 @@
     .about summary { width: fit-content; cursor: pointer; }
     .about h2 { margin: 20px 0 0; font-size: 1.05rem; }
     .about p { margin: 12px 0 0; }
-    .about img { display: block; width: 100%; height: auto; margin-top: 16px; border: 1px solid #d5dbe2; border-radius: 8px; }
     a { color: #174a40; }
     .view-toggle { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 0 4px; border: 0; background: transparent; color: #17212b; }
     .view-toggle:hover { background: transparent; }
@@ -152,8 +143,6 @@
       <p>Paste a SMILES string and choose Render. Turn on 3D to rotate the molecule and zoom in. Clicking an atom selects its corresponding text; click away or press Escape to clear the selection. Copy the page URL to share the molecule and view.</p>
       <h2>Examples in 2D and 3D</h2>
       <p>Try <a href="?smiles=CCO">ethanol in 2D (<code>CCO</code>)</a>, <a href="?smiles=CCO&amp;view=3d">ethanol in 3D</a>, or <a href="?smiles=c1ccccc1&amp;view=3d">benzene in 3D (<code>c1ccccc1</code>)</a>.</p>
-      <img src="assets/smiles-viewer-preview.png" width="1200" height="630" loading="lazy" decoding="async"
-        alt="Ethanol rendered from CCO as a 2D molecular drawing and a 3D conformer in the SMILES Viewer." />
       <h2>What does the 3D model represent?</h2>
       <p>A generated conformer is one possible spatial arrangement, rather than an experimentally determined structure.</p>
       <p><a href="https://github.com/numpde/kemukle">Source code on GitHub</a>.</p>
