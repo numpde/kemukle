@@ -7,10 +7,14 @@ import os
 from pathlib import Path
 import socket
 import struct
+import sys
 import urllib.parse
 import urllib.request
+import uuid
 
 from rdkit import Chem
+
+CANCEL_KEY_PREFIX = "kemukleChemistryCheck_"
 
 FIXTURES = [
     "COc1cccc(OC)c1-c1ccccc1P1CC[Si](C)(C)CC1",
@@ -84,21 +88,24 @@ class Browser:
             if first & 128:
                 return json.loads(b"".join(chunks))
 
-    def evaluate(self, expression):
+    def call(self, method, params=None):
         self.sequence += 1
-        self.send(json.dumps({"id": self.sequence, "method": "Runtime.evaluate", "params": {
-            "expression": expression, "returnByValue": True, "awaitPromise": True,
-        }}).encode())
+        self.send(json.dumps({"id": self.sequence, "method": method, "params": params or {}}).encode())
         while True:
             response = self.receive()
             if response.get("id") != self.sequence:
                 continue
             if "error" in response:
                 raise RuntimeError(response["error"])
-            result = response["result"]
-            if "exceptionDetails" in result:
-                raise RuntimeError(result["exceptionDetails"])
-            return result["result"].get("value")
+            return response["result"]
+
+    def evaluate(self, expression):
+        result = self.call("Runtime.evaluate", {
+            "expression": expression, "returnByValue": True, "awaitPromise": True,
+        })
+        if "exceptionDetails" in result:
+            raise RuntimeError(result["exceptionDetails"])
+        return result["result"].get("value")
 
     def close(self):
         self.connection.close()
@@ -163,21 +170,33 @@ def main():
     parser.add_argument("--smiles", nargs="+", help="Check only these SMILES instead of the default fixtures")
     args = parser.parse_args()
     browser = Browser(args.port)
+    cancel_key = CANCEL_KEY_PREFIX + str(os.getpid()) + "_" + uuid.uuid4().hex
     raw = []
     results = []
     try:
         for smiles in args.smiles or FIXTURES:
             expression = """(async () => {
-              const smiles = INPUT;
+              const { smiles, cancelKey } = PAYLOAD;
               const result = await new Promise((resolve) => {
-                const worker = new Worker(new URL('./show-3d-worker.js', location.href), { type: 'module' });
-                const timeout = setTimeout(() => { worker.terminate(); resolve({ error: 'timeout', details: 'Worker timed out' }); }, 35000);
-                worker.onmessage = ({ data }) => { clearTimeout(timeout); worker.terminate(); resolve(data); };
-                worker.onerror = (error) => { clearTimeout(timeout); worker.terminate(); resolve({ error: 'worker-load', details: error.message }); };
+                const url = new URL('./show-3d-worker.js', location.href);
+                url.hash = cancelKey;
+                const worker = new Worker(url, { type: 'module' });
+                const finish = (result) => {
+                  clearTimeout(timeout);
+                  worker.onmessage = null;
+                  worker.onerror = null;
+                  worker.terminate();
+                  delete globalThis[cancelKey];
+                  resolve(result);
+                };
+                const timeout = setTimeout(() => finish({ error: 'timeout', details: 'Worker timed out' }), 35000);
+                globalThis[cancelKey] = () => finish({ error: 'cancelled', details: 'Checker interrupted' });
+                worker.onmessage = ({ data }) => finish(data);
+                worker.onerror = (error) => finish({ error: 'worker-load', details: error.message });
                 worker.postMessage(smiles);
               });
               return { smiles, ...result };
-            })()""".replace("INPUT", json.dumps(smiles))
+            })()""".replace("PAYLOAD", json.dumps({"smiles": smiles, "cancelKey": cancel_key}))
             item = browser.evaluate(expression)
             raw.append(item)
             try:
@@ -188,6 +207,13 @@ def main():
             print(("PASS " if result["passed"] else "FAIL ") + smiles, flush=True)
             if not result["passed"]:
                 print(result["error"], flush=True)
+    except BaseException:
+        browser.connection.settimeout(5)
+        try:
+            browser.evaluate("globalThis[" + json.dumps(cancel_key) + "]?.()")
+        except Exception as cleanup_error:
+            print("Could not cancel the checker worker: " + str(cleanup_error), file=sys.stderr)
+        raise
     finally:
         browser.close()
         if args.output:

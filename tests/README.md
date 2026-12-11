@@ -19,6 +19,9 @@ python3 tests/check_chemistry.py --port 9333 --smiles 'F/C=C/F' 'F/C=C\F'
 Each fixture runs and reports separately. Failed chemical comparisons remain
 failures with `-O` or `PYTHONOPTIMIZE` enabled; interrupted runs save completed
 results when `--output` is supplied.
+Ctrl+C cancels the active worker before disconnecting from the browser. If the
+debug connection is unavailable, cleanup is reported and the worker's existing
+35-second deadline remains the fallback.
 
 The check uses the real module worker from that page's origin. It does not
 navigate, close, or restart the browser. It checks every source atom and generated
@@ -30,3 +33,14 @@ For keyboard controls, focus the 3D viewer and check that bare `=` / `-` zoom
 the molecule and `[` / `]` select atoms. Ctrl-, Alt-, or Meta-modified keys
 must leave the model alone and remain available to the browser or operating
 system. Keep this check separate from chemistry generation.
+
+To check interruption cleanup against the existing idle browser on port 9333:
+
+```sh
+python3 -B -m unittest discover -s tests -p test_checker_cleanup.py
+```
+
+This pauses a real checker worker, interrupts the checker process, and verifies
+that the worker is gone and the page URL is unchanged. It creates no reports or
+snapshots and does not reload or close the browser. Use `-B` to avoid bytecode
+residue when importing the checker module.
