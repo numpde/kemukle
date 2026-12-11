@@ -482,6 +482,7 @@
         }
       });
       viewerBox.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (!viewer || displayedView !== "3d") return;
         if (event.key === "[" || event.key === "]") {
           const atoms = model.selectedAtoms({});

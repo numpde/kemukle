@@ -25,3 +25,8 @@ navigate, close, or restart the browser. It checks every source atom and generat
 H parent, connectivity, isotope, charge, H count, and specified atom/bond stereo
 against RDKit, including both E and Z double bonds. This is chemistry/mapping
 regression coverage; it does not establish UI, device, or network privacy quality.
+
+For keyboard controls, focus the 3D viewer and check that bare `=` / `-` zoom
+the molecule and `[` / `]` select atoms. Ctrl-, Alt-, or Meta-modified keys
+must leave the model alone and remain available to the browser or operating
+system. Keep this check separate from chemistry generation.
