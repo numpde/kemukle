@@ -5,133 +5,519 @@
   <title>SMILES Viewer</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
-    /* Simple, responsive layout */
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
     body {
-      font-family: Arial, Helvetica, sans-serif;
       margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      background: #f6f7f9;
+      color: #17212b;
+      font-family: Arial, Helvetica, sans-serif;
     }
-
-    header {
-      width: 100%;
-      display: flex;
-      gap: 10px;
-      padding: 10px 20px;
-      background: #f5f5f5;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-      box-sizing: border-box;
-    }
-
-    header input {
+    main { max-width: 1000px; margin: auto; padding: 28px 20px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .view-toggle { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 0 4px; border: 0; background: transparent; color: #17212b; }
+    .view-toggle:hover { background: transparent; }
+    .switch-track { position: relative; width: 42px; height: 24px; border-radius: 12px; background: #66727f; }
+    .switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: white; }
+    .view-toggle[aria-checked="true"] .switch-track { background: #174a40; }
+    .view-toggle[aria-checked="true"] .switch-track::after { transform: translateX(18px); }
+    .controls { display: flex; gap: 10px; }
+    input, button { min-height: 44px; font-size: 1rem; border-radius: 6px; }
+    input {
       flex: 1;
-      padding: 6px;
-      font-size: 14px;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid #8993a1;
+      font-family: ui-monospace, monospace;
     }
-
-    header button {
-      padding: 6px 12px;
-      font-size: 14px;
+    button {
+      padding: 10px 16px;
+      border: 1px solid #174a40;
+      background: #174a40;
+      color: white;
+      font-family: inherit;
+      font-weight: 600;
       cursor: pointer;
     }
-
-    canvas {
-      margin-top: 20px;
-      border: 1px solid #333;
-      width: 300px;  /* Display size */
-      height: 300px;
+    button:hover { background: #10392f; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+    input[aria-invalid="true"] { border-color: #a52222; }
+    #status { margin: 0; font-size: .9rem; line-height: 1.5; color: #4b5563; }
+    #status:not(:empty) { margin: 12px 0; }
+    #status[data-error="true"] { color: #a52222; }
+    .stage {
+      position: relative;
+      place-items: center;
+      width: min(100%, 640px);
+      margin: 20px auto 0;
+      border: 1px solid #d5dbe2;
+      border-radius: 8px;
+      background: white;
+      overflow: hidden;
     }
-
-    .message {
-      margin-top: 20px;
-      color: gray;
-      text-align: center;
-      max-width: 90%;
-      word-break: break-all;
-    }
-
-    @media (min-width: 500px) {
-      canvas {
-        width: 400px;
-        height: 400px;
-      }
+    .stage:not([hidden]) { display: grid; }
+    #canvas { width: 100%; height: auto; aspect-ratio: 1; }
+    #canvas:not([hidden]) { display: block; }
+    #viewer-2d { position: relative; width: 100%; }
+    #atom-targets { position: absolute; inset: 0; pointer-events: none; }
+    .atom-target { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; min-height: 0; padding: 0; border: 2px solid transparent; border-radius: 50%; background: transparent; pointer-events: auto; }
+    .atom-target:hover { background: #2563eb22; }
+    .atom-target[aria-pressed="true"] { border-color: #2563eb; background: #2563eb22; }
+    #viewer-3d { position: relative; width: 100%; aspect-ratio: 1; touch-action: none; }
+    #viewer-3d:focus-visible { outline-offset: -4px; }
+    #atom-note { position: absolute; bottom: 12px; left: 12px; z-index: 1; max-width: calc(100% - 24px); margin: 0; padding: 6px 10px; border-radius: 4px; background: #fffffff2; color: #4b5563; font-size: .8rem; line-height: 1.4; box-shadow: 0 1px 5px #17212b22; pointer-events: none; }
+    #atom-note:empty { padding: 0; box-shadow: none; }
+    @media (max-width: 480px) {
+      main { padding: 20px 16px; }
+      .controls { flex-direction: column; }
     }
   </style>
 </head>
 <body>
-  <!-- Top bar with editable SMILES -->
-  <header>
-    <input id="smiles-input" placeholder="Enter SMILES …" />
-    <button id="update-btn">Update URL</button>
-  </header>
+  <main>
+    <header class="topbar">
+      <h1>SMILES Viewer</h1>
+      <button id="view-toggle" class="view-toggle" type="button" role="switch" aria-checked="false" aria-label="3D view">
+        <span class="switch-track" aria-hidden="true"></span>
+        <span>3D</span>
+      </button>
+    </header>
 
-  <!-- Molecule canvas -->
-  <canvas id="canvas" width="800" height="800"></canvas>
-  <div id="status" class="message"></div>
+    <form id="smiles-form">
+      <div class="controls">
+        <input id="smiles-input" aria-label="SMILES string" placeholder="SMILES, e.g. CCO" autocomplete="off"
+          autocapitalize="off" spellcheck="false" aria-describedby="status" />
+        <button id="update-btn" type="submit" disabled>Loading…</button>
+      </div>
+    </form>
+    <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
 
-  <!-- SmilesDrawer via CDN (2.0.1 is light‑weight & works offline on GH Pages) -->
-  <script src="https://cdn.jsdelivr.net/npm/smiles-drawer@2.0.1/dist/smiles-drawer.min.js"></script>
+    <div id="structure" class="stage" hidden>
+      <div id="viewer-2d">
+        <canvas id="canvas" width="800" height="800" role="img" aria-label="2D molecular structure">
+          2D molecular structure.
+        </canvas>
+        <div id="atom-targets"></div>
+      </div>
+      <div id="viewer-3d" tabindex="0" role="group" aria-label="3D generated molecular conformer"
+        aria-description="Drag to rotate, scroll or pinch to zoom. Keyboard: brackets select previous or next atom, arrow keys rotate, plus or minus zoom, Home fits, Escape clears selection."
+        title="Generated conformer · drag to rotate · scroll or pinch to zoom · [ / ] select atoms · arrow keys, +/−, Home · Esc clears" hidden></div>
+      <p id="atom-note" role="status" aria-live="polite" aria-atomic="true"></p>
+    </div>
+    <noscript><p>Enable JavaScript to render molecular structures.</p></noscript>
+  </main>
 
-  <script>
+  <script type="module">
+    import { atomTokens, sourceSelection, twoDimensionalAtoms } from "./show-smiles.js";
+
     (function () {
-      // Initialise drawer – keep internal resolution high for HiDPI screens.
-      const drawer = new SmilesDrawer.Drawer({ width: 800, height: 800 });
-
-      // DOM nodes
-      const inputEl = document.getElementById("smiles-input");
-      const statusEl = document.getElementById("status");
+      const input = document.getElementById("smiles-input");
+      const status = document.getElementById("status");
       const canvas = document.getElementById("canvas");
-      const ctx = canvas.getContext("2d");
+      const structure = document.getElementById("structure");
+      const renderButton = document.getElementById("update-btn");
+      const viewerBox = document.getElementById("viewer-3d");
+      const viewer2D = document.getElementById("viewer-2d");
+      const atomTargets = document.getElementById("atom-targets");
+      const atomNote = document.getElementById("atom-note");
+      const viewToggle = document.getElementById("view-toggle");
+      const moleculeStyle = { stick: { radius: 0.14 }, sphere: { scale: 0.25 } };
+      const params = new URLSearchParams(location.search);
+      const scripts = new Map();
+      let selectedView = params.get("view") === "3d" ? "3d" : "2d";
+      let displayedView = null;
+      let renderedSmiles = "";
+      let renderedTokens = [];
+      let selectedAtom3D = null;
+      let selectedRange = null;
+      let pointerOrigin = null;
+      let pointerDragged = false;
+      let atomPickedDuringClick = false;
+      let requestedSmiles = "";
+      let drawer = null;
+      let viewer = null;
+      let model = null;
+      let conformerCache = null;
+      let cancelGeneration = null;
+      let renderRequest = 0;
+      let busy = false;
 
-      // Read current ?smiles=… value (URL‑encoded to be safe)
-      function getSmilesFromUrl() {
-        return decodeURIComponent(new URLSearchParams(window.location.search).get("smiles") || "");
+      input.value = (params.get("smiles") || "").trim();
+
+      function setStatus(message, isError = false) {
+        status.textContent = message;
+        status.dataset.error = String(isError);
       }
 
-      // Render a SMILES string (or show errors)
-      function drawSmiles(smiles) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      function clearAtomSelection() {
+        if (selectedAtom3D !== null && model) {
+          model.setStyle({}, moleculeStyle);
+          viewer.render();
+        }
+        selectedAtom3D = null;
+        if (selectedRange && input.value === renderedSmiles
+          && input.selectionStart === selectedRange.start && input.selectionEnd === selectedRange.end) {
+          input.setSelectionRange(selectedRange.end, selectedRange.end);
+        }
+        selectedRange = null;
+        atomNote.textContent = "";
+        atomTargets.querySelectorAll('[aria-pressed="true"]').forEach((button) => button.setAttribute("aria-pressed", "false"));
+      }
 
+      function selectAtom(source, { atom, button, focusTarget = input } = {}) {
+        if (input.value !== renderedSmiles) {
+          atomNote.textContent = "Render changes before picking atoms.";
+          return;
+        }
+        const token = renderedTokens[source.token];
+        if (!token) return;
+        clearAtomSelection();
+        if (atom) {
+          selectedAtom3D = atom.index;
+          const baseColor = $3Dmol.CC.color(atom.color).getHex();
+          const brightenChannel = (shift) => Math.round(((baseColor >> shift) & 255) * 0.7 + 255 * 0.3);
+          const color = (brightenChannel(16) << 16) | (brightenChannel(8) << 8) | brightenChannel(0);
+          model.setStyle({ index: atom.index }, { stick: { radius: 0.14 }, sphere: { scale: 0.27, color } });
+          viewer.render();
+        }
+        if (button) button.setAttribute("aria-pressed", "true");
+        const range = sourceSelection(token, source.hydrogen);
+        atomNote.textContent = range.implicit ? "Implicit H on " + token.text + "." : "";
+        focusTarget.focus({ preventScroll: true });
+        input.setSelectionRange(range.start, range.end);
+        selectedRange = range;
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = getComputedStyle(input).font;
+        const center = context.measureText(input.value.slice(0, range.start)).width
+          + context.measureText(input.value.slice(range.start, range.end)).width / 2;
+        input.scrollLeft = Math.max(0, center - input.clientWidth / 2);
+      }
+
+      function add2DAtomTargets(tokens) {
+        const groups = new Map();
+        twoDimensionalAtoms(drawer, tokens).forEach((atom) => {
+          const key = atom.x.toFixed(6) + "," + atom.y.toFixed(6);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(atom);
+        });
+        const buttons = Array.from(groups.values(), (atoms) => {
+          const atom = atoms[0];
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "atom-target";
+          button.style.left = atom.x + "%";
+          button.style.top = atom.y + "%";
+          const label = atoms.length > 1 ? "Overlapping atoms — use 3D to identify them"
+            : (atom.source.hydrogen ? "H attached to " : "") + tokens[atom.source.token].text + " — atom " + (atom.source.token + 1);
+          button.title = label;
+          button.setAttribute("aria-label", label);
+          button.setAttribute("aria-pressed", "false");
+          button.addEventListener("click", () => {
+            if (atoms.length > 1) {
+              clearAtomSelection();
+              atomNote.textContent = "Overlapping atoms — use 3D.";
+              return;
+            }
+            selectAtom(atom.source, { button });
+          });
+          return button;
+        });
+        atomTargets.replaceChildren(...buttons);
+      }
+
+      function updateControls() {
+        const newDraft = input.value.trim() !== requestedSmiles;
+        renderButton.disabled = busy && !newDraft;
+        renderButton.textContent = busy && !newDraft
+          ? (selectedView === "3d" ? "Building 3D…" : "Loading…")
+          : (renderedSmiles && input.value.trim() !== renderedSmiles ? "Render changes" : "Render");
+        viewToggle.setAttribute("aria-checked", String(selectedView === "3d"));
+        structure.setAttribute("aria-busy", String(busy));
+      }
+
+      function updateUrl(smiles, view) {
+        const url = new URL(location.href);
+        if (smiles) url.searchParams.set("smiles", smiles);
+        else url.searchParams.delete("smiles");
+        if (view === "3d") url.searchParams.set("view", "3d");
+        else url.searchParams.delete("view");
+        history.replaceState(null, "", url);
+      }
+
+      function loadScript(url, isLoaded) {
+        if (isLoaded()) return Promise.resolve();
+        if (!scripts.has(url)) {
+          const promise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            const finish = (error) => {
+              clearTimeout(timeout);
+              script.remove();
+              if (error) reject(error);
+              else resolve();
+            };
+            const timeout = setTimeout(() => finish(new Error("Library download timed out")), 30000);
+            script.src = url;
+            script.referrerPolicy = "no-referrer";
+            script.onload = () => finish(isLoaded() ? null : new Error("Library did not initialize"));
+            script.onerror = () => finish(new Error("Library download failed"));
+            document.head.appendChild(script);
+          }).catch((error) => { scripts.delete(url); throw error; });
+          scripts.set(url, promise);
+        }
+        return scripts.get(url);
+      }
+
+      function generateConformer(smiles) {
+        return new Promise((resolve, reject) => {
+          const worker = new Worker(new URL("show-3d-worker.js", document.baseURI), { type: "module" });
+          let finished = false;
+          const finish = (error, conformer) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timeout);
+            worker.onmessage = null;
+            worker.onerror = null;
+            worker.terminate();
+            if (cancelGeneration === cancel) cancelGeneration = null;
+            if (error) reject(error);
+            else resolve(conformer);
+          };
+          const timeout = setTimeout(() => finish(new Error("3D generation took too long. Try a smaller molecule or switch to 2D.")), 30000);
+          const cancel = () => finish(new DOMException("Generation cancelled", "AbortError"));
+          cancelGeneration = cancel;
+          worker.onerror = () => finish(new Error("Couldn’t load the 3D generator. Check your connection and render again."));
+          worker.onmessage = ({ data }) => {
+            if (data.molfile) {
+              finish(null, data);
+              return;
+            }
+            console.error("Could not generate 3D conformer", data.details);
+            const error = new Error(data.error === "load"
+              ? "Couldn’t load the 3D generator. Check your connection and render again."
+              : (data.error === "unsupported" ? data.details
+                : (data.error === "stereochemistry" ? "Couldn’t preserve the specified stereochemistry in 3D. Use the 2D view."
+                  : (data.error === "mapping" ? "Couldn’t match atoms to this SMILES. Try the 2D view."
+                    : "Couldn’t generate a 3D conformer for this molecule. Try the 2D view."))));
+            if (data.error === "invalid") error.invalidSmiles = true;
+            if (data.error === "unsupported") error.unsupportedSmiles = true;
+            finish(error);
+          };
+          worker.postMessage(smiles);
+        });
+      }
+
+      function showView(view) {
+        structure.hidden = false;
+        viewer2D.hidden = view !== "2d";
+        viewerBox.hidden = view !== "3d";
+      }
+
+      function draw3D(conformer, smiles) {
+        showView("3d");
+        if (!viewer) {
+          try {
+            viewer = $3Dmol.createViewer(viewerBox, { backgroundColor: "white", antialias: true });
+          } catch (error) {
+            viewerBox.replaceChildren();
+            throw new Error("Couldn’t start the 3D viewer. Check that WebGL is available, or use 2D.", { cause: error });
+          }
+          viewerBox.querySelector("canvas").setAttribute("aria-hidden", "true");
+        }
+        const nextModel = viewer.addModel(conformer.molfile, "sdf", { keepH: true });
+        try {
+          const atoms = nextModel.selectedAtoms({});
+          if (atoms.length !== conformer.atomSources.length) throw new Error("3D atom identities do not match the generated structure.");
+          atoms.forEach((atom) => {
+            const source = conformer.atomSources[atom.serial];
+            if (!source) throw new Error("A 3D atom is missing its SMILES identity.");
+            atom.properties.smilesSource = source;
+          });
+          nextModel.setStyle({}, moleculeStyle);
+        } catch (error) {
+          viewer.removeModel(nextModel);
+          throw error;
+        }
+        nextModel.setClickable({}, true, (atom, view, event) => {
+          if (event) atomPickedDuringClick = true;
+          selectAtom(atom.properties.smilesSource, { atom });
+        });
+        if (model) viewer.removeModel(model);
+        model = nextModel;
+        viewerBox.setAttribute("aria-label", "Generated 3D conformer for SMILES " + smiles);
+        viewer.resize();
+        viewer.zoomTo();
+        viewer.render();
+      }
+
+      async function renderMolecule(smiles = input.value.trim()) {
+        const request = ++renderRequest;
+        if (cancelGeneration) cancelGeneration();
+        const view = selectedView;
+        requestedSmiles = smiles;
+        input.removeAttribute("aria-invalid");
+        setStatus("");
+        atomNote.textContent = "";
         if (!smiles) {
-          statusEl.textContent = "Add ?smiles=<SMILES> to the URL or use the input above.";
+          structure.hidden = true;
+          displayedView = null;
+          renderedSmiles = "";
+          renderedTokens = [];
+          selectedAtom3D = null;
+          selectedRange = null;
+          atomTargets.replaceChildren();
+          conformerCache = null;
+          if (viewer) viewer.removeAllModels();
+          model = null;
+          busy = false;
+          updateUrl("", view);
+          updateControls();
           return;
         }
 
-        statusEl.textContent = "Rendering …";
-        SmilesDrawer.parse(
-          smiles,
-          (tree) => {
-            drawer.draw(tree, canvas, "light");
-            statusEl.textContent = "";
-          },
-          (err) => {
-            statusEl.textContent = "Invalid SMILES: " + err.message;
+        busy = true;
+        updateControls();
+        try {
+          let tokens;
+          try {
+            tokens = atomTokens(smiles);
+          } catch (error) {
+            error.invalidSmiles = true;
+            throw error;
           }
-        );
+          if (view === "2d") {
+            await loadScript("https://cdn.jsdelivr.net/npm/smiles-drawer@2.0.1/dist/smiles-drawer.min.js", () => !!window.SmilesDrawer)
+              .catch((error) => { throw new Error("Couldn’t load the 2D viewer. Check your connection and render again.", { cause: error }); });
+            if (request !== renderRequest) return;
+            if (!drawer) drawer = new SmilesDrawer.Drawer({ width: 800, height: 800 });
+            let tree;
+            SmilesDrawer.parse(smiles, (parsed) => { tree = parsed; });
+            if (!tree) {
+              const error = new Error("Invalid SMILES");
+              error.invalidSmiles = true;
+              throw error;
+            }
+            try {
+              drawer.draw(tree, canvas, "light");
+            } catch (error) {
+              throw new Error("Couldn’t draw this molecule in 2D. Try another SMILES.", { cause: error });
+            }
+            clearAtomSelection();
+            add2DAtomTargets(tokens);
+            canvas.setAttribute("aria-label", "2D molecular structure for SMILES " + smiles);
+            showView("2d");
+          } else {
+            const [conformer] = await Promise.all([
+              conformerCache?.smiles === smiles ? conformerCache.conformer : generateConformer(smiles),
+              loadScript("https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js", () => !!window.$3Dmol)
+                .catch((error) => { throw new Error("Couldn’t load the 3D viewer. Check your connection and render again.", { cause: error }); }),
+            ]);
+            if (request !== renderRequest) return;
+            clearAtomSelection();
+            draw3D(conformer, smiles);
+            conformerCache = { smiles, conformer };
+          }
+          displayedView = view;
+          renderedSmiles = smiles;
+          renderedTokens = tokens;
+          if (input.value.trim() === smiles) input.value = smiles;
+          updateUrl(smiles, view);
+        } catch (error) {
+          if (request !== renderRequest) return;
+          if (cancelGeneration) cancelGeneration();
+          console.error("Could not render molecule", error);
+          if (displayedView) showView(displayedView);
+          else structure.hidden = true;
+          if (error.invalidSmiles || error.unsupportedSmiles) input.setAttribute("aria-invalid", "true");
+          const message = error.invalidSmiles && !error.unsupportedSmiles
+            ? "Couldn’t read this SMILES. Check atom symbols, brackets, and ring numbers."
+            : error.message;
+          setStatus(message + (displayedView ? " The previous " + displayedView.toUpperCase() + " structure is still shown." : ""), true);
+        } finally {
+          if (request === renderRequest) {
+            busy = false;
+            updateControls();
+          }
+        }
       }
 
-      // Populate input & first render
-      const initialSmiles = getSmilesFromUrl();
-      inputEl.value = initialSmiles;
-      drawSmiles(initialSmiles);
-
-      // Update handler – rewrite URL in‑place (no reload) + redraw
-      document.getElementById("update-btn").addEventListener("click", () => {
-        const newSmiles = inputEl.value.trim();
-        const url = new URL(window.location);
-
-        if (newSmiles) {
-          url.searchParams.set("smiles", newSmiles);
-        } else {
-          url.searchParams.delete("smiles");
-        }
-
-        // Push the new param into the address bar without full page reload
-        window.history.replaceState({}, "", url);
-        drawSmiles(newSmiles);
+      document.getElementById("smiles-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!busy || input.value.trim() !== requestedSmiles) renderMolecule();
       });
+      input.addEventListener("input", () => {
+        clearAtomSelection();
+        input.removeAttribute("aria-invalid");
+        setStatus("");
+        updateControls();
+      });
+      viewToggle.addEventListener("click", () => {
+        selectedView = selectedView === "3d" ? "2d" : "3d";
+        renderMolecule(renderedSmiles || requestedSmiles);
+      });
+      document.addEventListener("pointerdown", (event) => {
+        pointerOrigin = { x: event.clientX, y: event.clientY };
+        pointerDragged = false;
+        atomPickedDuringClick = false;
+      }, true);
+      document.addEventListener("pointermove", (event) => {
+        if (pointerOrigin && Math.hypot(event.clientX - pointerOrigin.x, event.clientY - pointerOrigin.y) > 5) {
+          pointerDragged = true;
+        }
+      }, true);
+      document.addEventListener("pointerup", () => { pointerOrigin = null; }, true);
+      document.addEventListener("pointercancel", () => { pointerOrigin = null; pointerDragged = true; }, true);
+      document.addEventListener("click", (event) => {
+        if (event.target.closest(".atom-target") || atomPickedDuringClick || (event.detail > 0 && pointerDragged)) {
+          atomPickedDuringClick = false;
+          return;
+        }
+        clearAtomSelection();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && (selectedRange || atomNote.textContent)) {
+          clearAtomSelection();
+          event.preventDefault();
+        }
+      });
+      viewerBox.addEventListener("keydown", (event) => {
+        if (!viewer || displayedView !== "3d") return;
+        if (event.key === "[" || event.key === "]") {
+          const atoms = model.selectedAtoms({});
+          const current = atoms.findIndex((atom) => atom.index === selectedAtom3D);
+          const next = event.key === "]" ? (current + 1) % atoms.length
+            : (current < 0 ? atoms.length - 1 : (current - 1 + atoms.length) % atoms.length);
+          const atom = atoms[next];
+          selectAtom(atom.properties.smilesSource, { atom, focusTarget: viewerBox });
+          event.preventDefault();
+          return;
+        }
+        if (event.key === "ArrowLeft") viewer.rotate(-10, "y");
+        else if (event.key === "ArrowRight") viewer.rotate(10, "y");
+        else if (event.key === "ArrowUp") viewer.rotate(-10, "x");
+        else if (event.key === "ArrowDown") viewer.rotate(10, "x");
+        else if (event.key === "+" || event.key === "=") viewer.zoom(1.1);
+        else if (event.key === "-") viewer.zoom(1 / 1.1);
+        else if (event.key === "Home") viewer.zoomTo();
+        else return;
+        event.preventDefault();
+        viewer.render();
+      });
+      viewerBox.addEventListener("wheel", (event) => {
+        if (!viewer || displayedView !== "3d" || event.ctrlKey || !event.deltaY) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+          : (event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewerBox.clientHeight : 1);
+        const zoom = Math.max(-1, Math.min(1, event.deltaY * unit * 0.002));
+        viewer.zoom(Math.exp(-zoom));
+        viewer.render();
+      }, { capture: true, passive: false });
+      new ResizeObserver(() => {
+        if (viewer && displayedView === "3d" && !structure.hidden) viewer.resize();
+      }).observe(viewerBox);
+      renderMolecule();
     })();
   </script>
 </body>

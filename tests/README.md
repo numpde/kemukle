@@ -1,0 +1,17 @@
+# Chemistry checks
+
+Requires Python 3 and RDKit for an independent chemical comparison. The viewer
+itself remains a static site with no Python or Node dependency.
+
+Open `show.html` over HTTP in an existing Chromium browser with a debugging port,
+then run:
+
+```sh
+python3 tests/check_chemistry.py --port 9333 --output /tmp/chemistry-checks.json
+```
+
+The check uses the real module worker from that page's origin. It does not
+navigate, close, or restart the browser. It checks every source atom and generated
+H parent, connectivity, isotope, charge, H count, and specified atom/bond stereo
+against RDKit, including both E and Z double bonds. This is chemistry/mapping
+regression coverage; it does not establish UI, device, or network privacy quality.
