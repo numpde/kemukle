@@ -104,6 +104,11 @@ class Browser:
         self.connection.close()
 
 
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
 def verify(item):
     if "error" in item:
         raise AssertionError((item["error"], item.get("details")))
@@ -111,28 +116,28 @@ def verify(item):
     parser.removeHs = False
     expected = Chem.MolFromSmiles(item["smiles"], parser)
     actual = Chem.MolFromMolBlock(item["molfile"], removeHs=False)
-    assert expected is not None and actual is not None, "Independent molecule parsing failed"
+    require(expected is not None and actual is not None, "Independent molecule parsing failed")
     sources = item["atomSources"]
-    assert actual.GetNumAtoms() == len(sources), "Serialized atom count changed"
+    require(actual.GetNumAtoms() == len(sources), "Serialized atom count changed")
     for index, atom in enumerate(expected.GetAtoms()):
         atom.SetAtomMapNum(index + 1)
     mapped = {}
     for atom, source in zip(actual.GetAtoms(), sources):
         index = source["token"]
         if source["hydrogen"]:
-            assert atom.GetAtomicNum() == 1, "A generated H maps to another element"
+            require(atom.GetAtomicNum() == 1, "A generated H maps to another element")
             atom.SetAtomMapNum(0)
         else:
-            assert index not in mapped, "Duplicate source atom"
+            require(index not in mapped, "Duplicate source atom")
             original = expected.GetAtomWithIdx(index)
-            assert (atom.GetAtomicNum(), atom.GetIsotope(), atom.GetFormalCharge()) == (
-                original.GetAtomicNum(), original.GetIsotope(), original.GetFormalCharge()), "Source atom identity changed"
+            require((atom.GetAtomicNum(), atom.GetIsotope(), atom.GetFormalCharge()) == (
+                original.GetAtomicNum(), original.GetIsotope(), original.GetFormalCharge()), "Source atom identity changed")
             atom.SetAtomMapNum(index + 1)
             mapped[index] = atom
-    assert set(mapped) == set(range(expected.GetNumAtoms())), "Source atom missing from model"
+    require(set(mapped) == set(range(expected.GetNumAtoms())), "Source atom missing from model")
     for atom, source in zip(actual.GetAtoms(), sources):
         if source["hydrogen"]:
-            assert len(atom.GetNeighbors()) == 1 and atom.GetNeighbors()[0].GetAtomMapNum() == source["token"] + 1, "Generated H maps to the wrong parent"
+            require(len(atom.GetNeighbors()) == 1 and atom.GetNeighbors()[0].GetAtomMapNum() == source["token"] + 1, "Generated H maps to the wrong parent")
     # Unspecified input stereocenters may acquire a configuration in a conformer.
     # Keep every specified atom/bond configuration in the independent comparison.
     for index, atom in mapped.items():
@@ -142,12 +147,12 @@ def verify(item):
         a, b = bond.GetBeginAtom().GetAtomMapNum(), bond.GetEndAtom().GetAtomMapNum()
         if a and b:
             original = expected.GetBondBetweenAtoms(a - 1, b - 1)
-            assert original is not None, "Source connectivity changed"
+            require(original is not None, "Source connectivity changed")
             if original.GetStereo() == Chem.BondStereo.STEREONONE:
                 bond.SetStereo(Chem.BondStereo.STEREONONE)
     expected_smiles = Chem.MolToSmiles(Chem.RemoveHs(expected))
     actual_smiles = Chem.MolToSmiles(Chem.RemoveHs(actual))
-    assert expected_smiles == actual_smiles, (expected_smiles, actual_smiles)
+    require(expected_smiles == actual_smiles, (expected_smiles, actual_smiles))
     return {"input": item["smiles"], "expected": expected_smiles, "actual": actual_smiles}
 
 
@@ -155,38 +160,38 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=9333)
     parser.add_argument("--output", type=Path, help="Save raw worker output and independent comparisons")
+    parser.add_argument("--smiles", nargs="+", help="Check only these SMILES instead of the default fixtures")
     args = parser.parse_args()
     browser = Browser(args.port)
+    raw = []
+    results = []
     try:
-        expression = """(async () => {
-          const outputs = [];
-          for (const smiles of INPUTS) {
-            const result = await new Promise((resolve) => {
-              const worker = new Worker(new URL('./show-3d-worker.js', location.href), { type: 'module' });
-              const timeout = setTimeout(() => { worker.terminate(); resolve({ error: 'timeout', details: 'Worker timed out' }); }, 35000);
-              worker.onmessage = ({ data }) => { clearTimeout(timeout); worker.terminate(); resolve(data); };
-              worker.onerror = (error) => { clearTimeout(timeout); worker.terminate(); resolve({ error: 'worker-load', details: error.message }); };
-              worker.postMessage(smiles);
-            });
-            outputs.push({ smiles, ...result });
-          }
-          return outputs;
-        })()""".replace("INPUTS", json.dumps(FIXTURES))
-        raw = browser.evaluate(expression)
+        for smiles in args.smiles or FIXTURES:
+            expression = """(async () => {
+              const smiles = INPUT;
+              const result = await new Promise((resolve) => {
+                const worker = new Worker(new URL('./show-3d-worker.js', location.href), { type: 'module' });
+                const timeout = setTimeout(() => { worker.terminate(); resolve({ error: 'timeout', details: 'Worker timed out' }); }, 35000);
+                worker.onmessage = ({ data }) => { clearTimeout(timeout); worker.terminate(); resolve(data); };
+                worker.onerror = (error) => { clearTimeout(timeout); worker.terminate(); resolve({ error: 'worker-load', details: error.message }); };
+                worker.postMessage(smiles);
+              });
+              return { smiles, ...result };
+            })()""".replace("INPUT", json.dumps(smiles))
+            item = browser.evaluate(expression)
+            raw.append(item)
+            try:
+                result = {"passed": True, **verify(item)}
+            except Exception as error:
+                result = {"passed": False, "input": smiles, "error": repr(error)}
+            results.append(result)
+            print(("PASS " if result["passed"] else "FAIL ") + smiles, flush=True)
+            if not result["passed"]:
+                print(result["error"], flush=True)
     finally:
         browser.close()
-    results = []
-    for item in raw:
-        try:
-            result = {"passed": True, **verify(item)}
-        except Exception as error:
-            result = {"passed": False, "input": item["smiles"], "error": repr(error)}
-        results.append(result)
-        print(("PASS " if result["passed"] else "FAIL ") + result["input"])
-        if not result["passed"]:
-            print(result["error"])
-    if args.output:
-        args.output.write_text(json.dumps({"page": browser.url, "worker_output": raw, "checks": results}, indent=2))
+        if args.output:
+            args.output.write_text(json.dumps({"page": browser.url, "worker_output": raw, "checks": results}, indent=2))
     return 0 if all(result["passed"] for result in results) else 1
 
 

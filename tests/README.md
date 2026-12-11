@@ -10,6 +10,16 @@ then run:
 python3 tests/check_chemistry.py --port 9333 --output /tmp/chemistry-checks.json
 ```
 
+For a focused stereo check:
+
+```sh
+python3 tests/check_chemistry.py --port 9333 --smiles 'F/C=C/F' 'F/C=C\F'
+```
+
+Each fixture runs and reports separately. Failed chemical comparisons remain
+failures with `-O` or `PYTHONOPTIMIZE` enabled; interrupted runs save completed
+results when `--output` is supplied.
+
 The check uses the real module worker from that page's origin. It does not
 navigate, close, or restart the browser. It checks every source atom and generated
 H parent, connectivity, isotope, charge, H count, and specified atom/bond stereo
