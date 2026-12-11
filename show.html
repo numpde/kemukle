@@ -293,13 +293,12 @@
               finish(null, data);
               return;
             }
-            console.error("Could not generate 3D conformer", data.details);
             const error = new Error(data.error === "load"
               ? "Couldn’t load the 3D generator. Check your connection and render again."
               : (data.error === "unsupported" ? data.details
                 : (data.error === "stereochemistry" ? "Couldn’t preserve the specified stereochemistry in 3D. Use the 2D view."
                   : (data.error === "mapping" ? "Couldn’t match atoms to this SMILES. Try the 2D view."
-                    : "Couldn’t generate a 3D conformer for this molecule. Try the 2D view."))));
+                    : "Couldn’t generate a 3D conformer for this molecule. Try the 2D view."))), { cause: data.details });
             if (data.error === "invalid") error.invalidSmiles = true;
             if (data.error === "unsupported") error.unsupportedSmiles = true;
             finish(error);
