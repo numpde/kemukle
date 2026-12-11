@@ -28,6 +28,17 @@ navigate, close, or restart the browser. It checks every source atom and generat
 H parent, connectivity, isotope, charge, H count, and specified atom/bond stereo
 against RDKit, including both E and Z double bonds. This is chemistry/mapping
 regression coverage; it does not establish UI, device, or network privacy quality.
+Mapped source hydrogens remain in the canonical comparison; only generated,
+unmapped hydrogens are removed. This preserves source-token parent identity.
+
+To check rejection of changed chemistry and wrong hydrogen metadata without a browser:
+
+```sh
+python3 -B -m unittest discover -s tests -p test_chemistry_oracle.py
+```
+
+These oracle tests use serialized molecular graphs. The worker checks above
+separately exercise OpenChemLib generation in the real browser.
 
 For keyboard controls, focus the 3D viewer and check that bare `=` / `-` zoom
 the molecule and `[` / `]` select atoms. Ctrl-, Alt-, or Meta-modified keys

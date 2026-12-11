@@ -19,7 +19,7 @@ CANCEL_KEY_PREFIX = "kemukleChemistryCheck_"
 FIXTURES = [
     "COc1cccc(OC)c1-c1ccccc1P1CC[Si](C)(C)CC1",
     "CCO", "c1ccccc1", "N[C@@H](C)C(=O)O", "F[C@](Cl)(Br)I",
-    "[H]OC([2H])(Cl)Br", "[13CH3:42][C@@H:5](O)F", "[NH4+].[Cl-]",
+    "[H]OC([2H])(Cl)Br", "[H]OCC[H]", "[13CH3:42][C@@H:5](O)F", "[NH4+].[Cl-]",
     "C%99CCCCC%99", "[1H]OC", "F/C=C/F", "F/C=C\\F", "c1ncc[nH]1",
     "[H][H]", "O", "[Na+]",
 ]
@@ -136,9 +136,6 @@ def verify(item):
             atom.SetAtomMapNum(0)
         else:
             require(index not in mapped, "Duplicate source atom")
-            original = expected.GetAtomWithIdx(index)
-            require((atom.GetAtomicNum(), atom.GetIsotope(), atom.GetFormalCharge()) == (
-                original.GetAtomicNum(), original.GetIsotope(), original.GetFormalCharge()), "Source atom identity changed")
             atom.SetAtomMapNum(index + 1)
             mapped[index] = atom
     require(set(mapped) == set(range(expected.GetNumAtoms())), "Source atom missing from model")
@@ -154,11 +151,13 @@ def verify(item):
         a, b = bond.GetBeginAtom().GetAtomMapNum(), bond.GetEndAtom().GetAtomMapNum()
         if a and b:
             original = expected.GetBondBetweenAtoms(a - 1, b - 1)
-            require(original is not None, "Source connectivity changed")
-            if original.GetStereo() == Chem.BondStereo.STEREONONE:
+            if original is not None and original.GetStereo() == Chem.BondStereo.STEREONONE:
                 bond.SetStereo(Chem.BondStereo.STEREONONE)
-    expected_smiles = Chem.MolToSmiles(Chem.RemoveHs(expected))
-    actual_smiles = Chem.MolToSmiles(Chem.RemoveHs(actual))
+    # Mapped H atoms are source tokens; removing them erases their parent identity.
+    hydrogen_removal = Chem.RemoveHsParameters()
+    hydrogen_removal.removeMapped = False
+    expected_smiles = Chem.MolToSmiles(Chem.RemoveHs(expected, hydrogen_removal))
+    actual_smiles = Chem.MolToSmiles(Chem.RemoveHs(actual, hydrogen_removal))
     require(expected_smiles == actual_smiles, (expected_smiles, actual_smiles))
     return {"input": item["smiles"], "expected": expected_smiles, "actual": actual_smiles}
 
