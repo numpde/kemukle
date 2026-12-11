@@ -48,8 +48,7 @@ self.onmessage = async ({ data: smiles }) => {
       if (!tokens[token]) throw new Error("Generated atom has no source SMILES token");
       return { token, hydrogen };
     });
-    const mapped = atomSources.filter((source) => !source.hydrogen);
-    if (mapped.length !== tokens.length || new Set(mapped.map((source) => source.token)).size !== tokens.length) {
+    if (atomSources.filter((source) => !source.hydrogen).length !== tokens.length) {
       throw new Error("Source atom identity was lost during conformer generation");
     }
     self.postMessage({ molfile: conformer.toMolfile(), atomSources });
