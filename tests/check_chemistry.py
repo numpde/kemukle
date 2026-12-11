@@ -176,7 +176,7 @@ def main():
             expression = """(async () => {
               const { smiles, cancelKey } = PAYLOAD;
               const result = await new Promise((resolve) => {
-                const url = new URL('./show-3d-worker.js', location.href);
+                const url = new URL('./show-molecule-worker.js', location.href);
                 url.hash = cancelKey;
                 const worker = new Worker(url, { type: 'module' });
                 const finish = (result) => {
@@ -191,7 +191,7 @@ def main():
                 globalThis[cancelKey] = () => finish({ error: 'cancelled', details: 'Checker interrupted' });
                 worker.onmessage = ({ data }) => finish(data);
                 worker.onerror = (error) => finish({ error: 'worker-load', details: error.message });
-                worker.postMessage(smiles);
+                worker.postMessage({ smiles, view: '3d' });
               });
               return { smiles, ...result };
             })()""".replace("PAYLOAD", json.dumps({"smiles": smiles, "cancelKey": cancel_key}))

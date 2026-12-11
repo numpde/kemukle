@@ -1,6 +1,6 @@
 # SMILES Viewer quality criteria
 
-Scope: `show.html`, `show-smiles.js`, and `show-3d-worker.js`.
+Scope: `show.html`, `show-smiles.js`, and `show-molecule-worker.js`.
 Independent regression runner: `tests/check_chemistry.py`.
 These are acceptance criteria, not a claim that the current implementation passes.
 

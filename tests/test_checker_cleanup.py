@@ -19,7 +19,7 @@ class CheckerCleanup(unittest.TestCase):
 
         def workers():
             return [target for target in browser.call("Target.getTargets")["targetInfos"]
-                    if target["type"] == "worker" and urlsplit(target["url"]).path.endswith("/show-3d-worker.js")]
+                    if target["type"] == "worker" and urlsplit(target["url"]).path.endswith("/show-molecule-worker.js")]
 
         try:
             self.assertEqual([], workers(), "Wait for existing molecular work to finish")

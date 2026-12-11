@@ -43,7 +43,19 @@ separately exercise OpenChemLib generation in the real browser.
 For keyboard controls, focus the 3D viewer and check that bare `=` / `-` zoom
 the molecule and `[` / `]` select atoms. Ctrl-, Alt-, or Meta-modified keys
 must leave the model alone and remain available to the browser or operating
-system. Keep this check separate from chemistry generation.
+system. Plain Escape clears selection; modified Escape preserves it. Keep this
+check separate from chemistry generation.
+
+To check rendered input acceptance and keyboard behavior in the existing browser:
+
+```sh
+python3 -B -m unittest discover -s tests -p test_viewer.py
+```
+
+These checks navigate the existing tab and restore its original URL and draft.
+They verify that malformed 2D input preserves the committed image and URL, ions
+remain accepted, and modified Escape is not intercepted. Both views read new
+SMILES with the same local molecule worker; only 3D requests a conformer.
 
 To check interruption cleanup against the existing idle browser on port 9333:
 

@@ -140,7 +140,7 @@
       let viewer = null;
       let model = null;
       let conformerCache = null;
-      let cancelGeneration = null;
+      let cancelMoleculeWork = null;
       let renderRequest = 0;
       let busy = false;
 
@@ -269,28 +269,32 @@
         return scripts.get(url);
       }
 
-      function generateConformer(smiles) {
+      function readMolecule(smiles, view) {
         return new Promise((resolve, reject) => {
-          const worker = new Worker(new URL("show-3d-worker.js", document.baseURI), { type: "module" });
-          const finish = (error, conformer) => {
+          const worker = new Worker(new URL("show-molecule-worker.js", document.baseURI), { type: "module" });
+          const finish = (error, result) => {
             clearTimeout(timeout);
             worker.onmessage = null;
             worker.onerror = null;
             worker.terminate();
-            if (cancelGeneration === cancel) cancelGeneration = null;
+            if (cancelMoleculeWork === cancel) cancelMoleculeWork = null;
             if (error) reject(error);
-            else resolve(conformer);
+            else resolve(result);
           };
-          const timeout = setTimeout(() => finish(new Error("3D generation took too long. Try a smaller molecule or switch to 2D.")), 30000);
-          const cancel = () => finish(new DOMException("Generation cancelled", "AbortError"));
-          cancelGeneration = cancel;
-          worker.onerror = () => finish(new Error("Couldn’t load the 3D generator. Check your connection and render again."));
+          const timeout = setTimeout(() => finish(new Error(view === "3d"
+            ? "3D generation took too long. Try a smaller molecule or switch to 2D."
+            : "SMILES validation took too long. Try a smaller molecule.")), 30000);
+          const cancel = () => finish(new DOMException("Molecule reading cancelled", "AbortError"));
+          cancelMoleculeWork = cancel;
+          worker.onerror = ({ message }) => finish(new Error("Couldn’t load the SMILES reader. Check your connection and render again.", { cause: message }));
           worker.onmessage = ({ data }) => {
-            if (data.molfile) {
+            if (!data.error) {
               finish(null, data);
               return;
             }
-            const error = new Error(data.error === "load"
+            const error = new Error(data.error === "invalid"
+              ? "Couldn’t read this SMILES."
+              : data.error === "load"
               ? "Couldn’t load the 3D generator. Check your connection and render again."
               : (data.error === "unsupported" ? data.details
                 : (data.error === "stereochemistry" ? "Couldn’t preserve the specified stereochemistry in 3D. Use the 2D view."
@@ -300,7 +304,7 @@
             if (data.error === "unsupported") error.unsupportedSmiles = true;
             finish(error);
           };
-          worker.postMessage(smiles);
+          worker.postMessage({ smiles, view });
         });
       }
 
@@ -349,7 +353,7 @@
 
       async function renderMolecule(smiles = input.value.trim()) {
         const request = ++renderRequest;
-        if (cancelGeneration) cancelGeneration();
+        if (cancelMoleculeWork) cancelMoleculeWork();
         const view = selectedView;
         requestedSmiles = smiles;
         input.removeAttribute("aria-invalid");
@@ -383,8 +387,11 @@
             throw error;
           }
           if (view === "2d") {
-            await loadScript("https://cdn.jsdelivr.net/npm/smiles-drawer@2.0.1/dist/smiles-drawer.min.js", () => !!window.SmilesDrawer)
-              .catch((error) => { throw new Error("Couldn’t load the 2D viewer. Check your connection and render again.", { cause: error }); });
+            await Promise.all([
+              smiles === renderedSmiles ? null : readMolecule(smiles, view),
+              loadScript("https://cdn.jsdelivr.net/npm/smiles-drawer@2.0.1/dist/smiles-drawer.min.js", () => !!window.SmilesDrawer)
+                .catch((error) => { throw new Error("Couldn’t load the 2D viewer. Check your connection and render again.", { cause: error }); }),
+            ]);
             if (request !== renderRequest) return;
             if (!drawer) drawer = new SmilesDrawer.Drawer({ width: 800, height: 800 });
             let tree;
@@ -405,7 +412,7 @@
             showView("2d");
           } else {
             const [conformer] = await Promise.all([
-              conformerCache?.smiles === smiles ? conformerCache.conformer : generateConformer(smiles),
+              conformerCache?.smiles === smiles ? conformerCache.conformer : readMolecule(smiles, view),
               loadScript("https://cdn.jsdelivr.net/npm/3dmol@2.5.5/build/3Dmol-min.js", () => !!window.$3Dmol)
                 .catch((error) => { throw new Error("Couldn’t load the 3D viewer. Check your connection and render again.", { cause: error }); }),
             ]);
@@ -421,7 +428,7 @@
           updateUrl(smiles, view);
         } catch (error) {
           if (request !== renderRequest) return;
-          if (cancelGeneration) cancelGeneration();
+          if (cancelMoleculeWork) cancelMoleculeWork();
           console.error("Could not render molecule", error);
           if (displayedView) showView(displayedView);
           else structure.hidden = true;
@@ -472,6 +479,7 @@
         clearAtomSelection();
       });
       document.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         if (event.key === "Escape" && (selectedRange || atomNote.textContent)) {
           clearAtomSelection();
           event.preventDefault();

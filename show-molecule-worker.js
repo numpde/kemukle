@@ -2,14 +2,20 @@ import { ConformerGenerator, Molecule, Resources } from
   "https://cdn.jsdelivr.net/npm/openchemlib@9.26.0/dist/openchemlib.js";
 import { atomTokens, mappedSmiles } from "./show-smiles.js";
 
-self.onmessage = async ({ data: smiles }) => {
+self.onmessage = async ({ data: { smiles, view } }) => {
   let molecule;
   let tokens;
   let formula;
   let identity;
   try {
-    formula = Molecule.fromSmiles(smiles).getMolecularFormula().formula;
     tokens = atomTokens(smiles);
+    const parsed = Molecule.fromSmiles(smiles, { noCoordinates: true });
+    if (!parsed.getAllAtoms()) throw new Error("SMILES contains no atoms");
+    if (view === "2d") {
+      self.postMessage({});
+      return;
+    }
+    formula = parsed.getMolecularFormula().formula;
     molecule = Molecule.fromSmiles(mappedSmiles(smiles, tokens, Molecule), { noCoordinates: true });
     if (!molecule.getAllAtoms()) throw new Error("SMILES contains no atoms");
     if (molecule.getMolecularFormula().formula !== formula) {
