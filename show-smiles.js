@@ -45,12 +45,12 @@ export function mappedSmiles(smiles, tokens, Molecule) {
   // hydrogens are otherwise moved or removed before their source index is known.
   const referenceSmiles = smiles.replace(/\[(?:0)?H(?=[^a-z])/g, "[2H");
   const reference = Molecule.fromSmiles(referenceSmiles, { noCoordinates: true, noStereo: true });
-  if (reference.getAllAtoms() !== tokens.length) throw mappingError("Source atom count changed during parsing");
+  if (reference.getAllAtoms() !== tokens.length) throw new Error("Source atom count changed during parsing");
   let mapped = "";
   let offset = 0;
   tokens.forEach((token, index) => {
     const element = reference.getAtomicNo(index) === 1 ? "H" : reference.getAtomLabel(index);
-    if (element !== token.element) throw mappingError("Source atom order changed during parsing");
+    if (element !== token.element) throw new Error("Source atom order changed during parsing");
     mapped += smiles.slice(offset, token.start);
     if (token.text.startsWith("[")) {
       mapped += token.text.replace(/:\d+(?=\]$)/, "").slice(0, -1) + ":" + (index + 1) + "]";
@@ -62,12 +62,6 @@ export function mappedSmiles(smiles, tokens, Molecule) {
     offset = token.end;
   });
   return mapped + smiles.slice(offset);
-}
-
-function mappingError(message) {
-  const error = new Error(message);
-  error.atomMapping = true;
-  return error;
 }
 
 export function twoDimensionalAtoms(drawer, tokens) {

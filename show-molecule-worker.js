@@ -9,23 +9,27 @@ self.onmessage = async ({ data: { smiles, view } }) => {
   let identity;
   try {
     tokens = atomTokens(smiles);
-    const parsed = Molecule.fromSmiles(smiles, { noCoordinates: true });
-    if (!parsed.getAllAtoms()) throw new Error("SMILES contains no atoms");
+    molecule = Molecule.fromSmiles(smiles, { noCoordinates: true });
+    if (!molecule.getAllAtoms()) throw new Error("SMILES contains no atoms");
     if (view === "2d") {
       self.postMessage({});
       return;
     }
-    formula = parsed.getMolecularFormula().formula;
+  } catch (error) {
+    self.postMessage({ error: error.unsupportedSmiles ? "unsupported" : "invalid", details: error.message });
+    return;
+  }
+
+  try {
+    formula = molecule.getMolecularFormula().formula;
     molecule = Molecule.fromSmiles(mappedSmiles(smiles, tokens, Molecule), { noCoordinates: true });
-    if (!molecule.getAllAtoms()) throw new Error("SMILES contains no atoms");
+    if (!molecule.getAllAtoms()) throw new Error("Source mapping produced no atoms");
     if (molecule.getMolecularFormula().formula !== formula) {
-      const error = new Error("Source mapping changed the molecular formula");
-      error.atomMapping = true;
-      throw error;
+      throw new Error("Source mapping changed the molecular formula");
     }
     identity = chemicalIdentity(molecule);
   } catch (error) {
-    self.postMessage({ error: error.atomMapping ? "mapping" : (error.unsupportedSmiles ? "unsupported" : "invalid"), details: error.message });
+    self.postMessage({ error: "mapping", details: error.message });
     return;
   }
 
